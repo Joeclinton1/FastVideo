@@ -203,6 +203,9 @@ class TextEncodingStage(PipelineStage):
             preprocess_func = preprocess_funcs[i]
             postprocess_func = postprocess_funcs[i]
 
+            # Get text encoder's device (may be CPU for offloading)
+            encoder_device = next(text_encoder.parameters()).device
+
             processed_texts: list[str] = []
             for prompt_str in texts:
                 processed_texts.append(preprocess_func(prompt_str))
@@ -215,8 +218,9 @@ class TextEncodingStage(PipelineStage):
             if padding is not None:
                 tok_kwargs["padding"] = padding
 
+            # Send inputs to encoder's device (may be CPU)
             text_inputs = tokenizer(processed_texts,
-                                    **tok_kwargs).to(target_device)
+                                    **tok_kwargs).to(encoder_device)
 
             input_ids = text_inputs["input_ids"]
             attention_mask = text_inputs["attention_mask"]
@@ -229,11 +233,14 @@ class TextEncodingStage(PipelineStage):
                 )
 
             prompt_embeds = postprocess_func(outputs)
+            # Move outputs to target device (CUDA) for rest of pipeline
+            prompt_embeds = prompt_embeds.to(target_device)
             if dtype is not None:
                 prompt_embeds = prompt_embeds.to(dtype=dtype)
             embeds_list.append(prompt_embeds)
             if return_attention_mask:
-                attn_masks_list.append(attention_mask)
+                # Also move attention mask to target device
+                attn_masks_list.append(attention_mask.to(target_device))
 
         # Shape results according to return_type
         if return_type == "list":

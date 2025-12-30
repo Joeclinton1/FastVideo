@@ -112,7 +112,13 @@ class InputValidationStage(PipelineStage):
             patch_size = fastvideo_args.pipeline_config.dit_config.arch_config.patch_size
             vae_stride = fastvideo_args.pipeline_config.vae_config.arch_config.scale_factor_spatial
             dh, dw = patch_size[1] * vae_stride, patch_size[2] * vae_stride
-            max_area = 704 * 1280
+            # Use batch dimensions if provided, otherwise default to 704x1280
+            # Enforce minimum of 704x704 for quality
+            min_area = 704 * 704
+            if batch.height and batch.width:
+                max_area = max(batch.height * batch.width, min_area)
+            else:
+                max_area = 704 * 1280
             ow, oh = best_output_size(iw, ih, dw, dh, max_area)
 
             scale = max(ow / iw, oh / ih)
